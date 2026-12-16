@@ -7,7 +7,7 @@
 // AGENTS.md). Tria els models que necessites del model_list actual
 // (litellm/config.yaml — no tots hi estan actius alhora, vegeu més avall):
 //
-//   ./scripts/litellm-create-key.sh el-teu-usuari 0 gpt-oss-120b,gpt-oss-20b,qwen3-coder-next
+//   ./scripts/litellm-create-key.sh el-teu-usuari 0 gpt-oss-120b,gpt-oss-20b,qwen3-coder-next,batoi-model
 //
 // Pas 2: guarda la clau retornada (camp "key") en un fitxer, per exemple:
 //
@@ -59,6 +59,18 @@
           "limit": {
             "context": 131072,
             "output": 16384
+          }
+        },
+        // Qwen4-35B-A3B-FP8, prova temporal (2026-12-10) amb suport de
+        // visió. Natiu 1.048.576 tokens; 262144 és el configurat al
+        // servidor ara mateix (VLLM_QWEN4_MAX_MODEL_LEN en .env), no el
+        // natiu complet. Substituïx vllm-reasoning mentre dura la prova:
+        // l'alias "gpt-oss-120b" de LiteLLM també apunta ací ara mateix.
+        "batoi-model": {
+          "name": "Batoi Model — Qwen4-35B-A3B FP8, amb visió (prova temporal) [EN]",
+          "limit": {
+            "context": 262144,
+            "output": 32768
           }
         }
       }
