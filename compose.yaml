@@ -400,6 +400,13 @@ services:
       # model per a DGX Spark): fp8 en compte de nvfp4.
       - --kv-cache-dtype=fp8
       - --attention-config.indexer_kv_dtype=fp8
+      # MTP (multi-token prediction): el model porta un mòdul MTP de 2B
+      # paràmetres a banda dels 35B principals. Configuració oficial de la
+      # recepta vLLM per a Qwen4-35B-A3B: num_speculative_tokens=3 (1 capa
+      # MTP entrenada per a proposar 3 tokens per pas, ~2,25 acceptats de
+      # mitjana segons el blog oficial). DFlash NO està suportat encara,
+      # només MTP natiu (fòrum de vLLM, 2026-12-09).
+      - '--speculative-config={"method":"mtp","num_speculative_tokens":3,"index_share_for_mtp_iteration":true}'
       - --enable-auto-tool-choice
       - --tool-call-parser=qwen4
       - --reasoning-parser=qwen4
