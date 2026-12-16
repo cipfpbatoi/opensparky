@@ -366,6 +366,81 @@ services:
       retries: 5
       start_period: 900s
 
+  # Qwen4-35B-A3B (FP8), prova temporal (2026-12-10) amb suport de visió.
+  # Substitueix temporalment vllm-reasoning: sense profile, arranca/para's
+  # manualment igual que este. Imatge day-0 pròpia (VLLM_QWEN4_IMAGE/VERSION),
+  # NO la global VLLM_IMAGE/VLLM_VERSION que fan servir els altres vllm-*.
+  vllm-qwen4:
+    build:
+      context: .
+      dockerfile: containers/vllm.Dockerfile
+      args:
+        VLLM_IMAGE: ${VLLM_QWEN4_IMAGE:-vllm/vllm-openai}
+        VLLM_VERSION: ${VLLM_QWEN4_VERSION:?Defineix VLLM_QWEN4_VERSION en el fitxer .env}
+        APP_UID: ${APP_UID:-10001}
+        APP_GID: ${APP_GID:-10001}
+    image: local/dgx-vllm:${VLLM_QWEN4_VERSION:-qwen4}-arm64
+    platform: linux/arm64
+    container_name: dgx-vllm-qwen4
+    restart: unless-stopped
+    init: true
+    gpus: all
+    command:
+      - --model=${VLLM_QWEN4_MODEL:-Qwen/Qwen4-35B-A3B-FP8}
+      - --served-model-name=batoi-model
+      - --port=8000
+      - --api-key=${VLLM_QWEN4_API_KEY:?Defineix VLLM_QWEN4_API_KEY en el fitxer .env}
+      - --trust-remote-code
+      - --enable-prefix-caching
+      - --tensor-parallel-size=1
+      - --gpu-memory-utilization=${VLLM_QWEN4_GPU_MEM_UTIL:-0.75}
+      - --max-model-len=${VLLM_QWEN4_MAX_MODEL_LEN:-131072}
+      # La imatge "qwen4" (no "nightly") encara no suporta NVFP4 per al KV
+      # cache en SM121/GB10 (comprovat als "serving notes" oficials del
+      # model per a DGX Spark): fp8 en compte de nvfp4.
+      - --kv-cache-dtype=fp8
+      - --attention-config.indexer_kv_dtype=fp8
+      - --enable-auto-tool-choice
+      - --tool-call-parser=qwen4
+      - --reasoning-parser=qwen4
+    environment:
+      HF_TOKEN: ${HF_TOKEN:-}
+      VLLM_NO_USAGE_STATS: "1"
+      DO_NOT_TRACK: "1"
+      # Requerit per la recepta oficial de Qwen4 per al camí multimodal.
+      VLLM_USE_RUST_FRONTEND: "1"
+      # Problema conegut (recepta oficial): el primer arrancament pot trigar
+      # a compilar nuclis FlashInfer i superar el timeout per defecte.
+      # 1800s (30 min) es va quedar curt en directe (2026-12-10): la baixada
+      # del checkpoint FP8 (~40GB) sola ja el superava. Pujat a 5400s (90 min).
+      VLLM_ENGINE_READY_TIMEOUT_S: "5400"
+    volumes:
+      - vllm_qwen4_cache:/home/vllm
+    networks:
+      - ai_backend
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=4g,mode=1777
+    pids_limit: 1024
+    cpus: ${VLLM_QWEN4_CPUS:-12}
+    mem_limit: ${VLLM_QWEN4_MEMORY_LIMIT:-96g}
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          python3 -c "import urllib.request;
+          urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=5)"
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      # Descàrrega FP8 (~40GB) + compilació de nuclis en el primer
+      # arrancament: marge generós per no marcar "unhealthy" massa prompte.
+      start_period: 1800s
+
   postgres:
     image: pgvector/pgvector:${POSTGRES_IMAGE_TAG:-pg16}
     platform: linux/arm64
@@ -575,6 +650,7 @@ services:
       VLLM_REASONING_API_KEY: ${VLLM_REASONING_API_KEY}
       VLLM_CODING_API_KEY: ${VLLM_CODING_API_KEY:-}
       VLLM_CYBERLAB_API_KEY: ${VLLM_CYBERLAB_API_KEY:-}
+      VLLM_QWEN4_API_KEY: ${VLLM_QWEN4_API_KEY:-}
       # Clau del connector litellm-pgvector (vector_store_registry en
       # litellm/config.yaml). No hi ha dependència d'arrancada entre tots dos
       # (litellm-pgvector no necessita litellm fins a la primera petició real
@@ -770,6 +846,8 @@ volumes:
     name: dgx_vllm_coding_cache
   vllm_cyberlab_cache:
     name: dgx_vllm_cyberlab_cache
+  vllm_qwen4_cache:
+    name: dgx_vllm_qwen4_cache
 
   caddy_data:
     name: dgx_caddy_data

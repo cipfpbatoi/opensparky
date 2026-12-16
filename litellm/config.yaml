@@ -15,13 +15,31 @@ model_list:
       api_base: http://vllm-embeddings:8000/v1
       api_key: os.environ/VLLM_EMBEDDINGS_API_KEY
 
-  # vllm-reasoning actiu (2026-10-28), substitueix vllm-coding. Descomenta
-  # i `docker compose stop vllm-reasoning` per a tornar-lo a parar.
+  # TEMPORAL (2026-12-10): l'alias "gpt-oss-120b" apunta ara a vllm-qwen4
+  # (Qwen4-35B-A3B), NO a vllm-reasoning, perquè les apps que ja demanen
+  # este nom seguisquen funcionant mentre es prova Qwen4. vllm-reasoning
+  # està parat (`docker compose stop vllm-reasoning`) per fer lloc de
+  # memòria GPU. Per revertir: para vllm-qwen4, descomenta el bloc de davall
+  # i torna a arrancar vllm-reasoning.
   - model_name: gpt-oss-120b
     litellm_params:
-      model: openai/gpt-oss-120b
-      api_base: http://vllm-reasoning:8000/v1
-      api_key: os.environ/VLLM_REASONING_API_KEY
+      model: openai/batoi-model
+      api_base: http://vllm-qwen4:8000/v1
+      api_key: os.environ/VLLM_QWEN4_API_KEY
+
+  # Entrada real de vllm-reasoning (gpt-oss-120b), parada temporalment —
+  # vegeu el comentari de dalt.
+  # - model_name: gpt-oss-120b
+  #   litellm_params:
+  #     model: openai/gpt-oss-120b
+  #     api_base: http://vllm-reasoning:8000/v1
+  #     api_key: os.environ/VLLM_REASONING_API_KEY
+
+  - model_name: batoi-model
+    litellm_params:
+      model: openai/batoi-model
+      api_base: http://vllm-qwen4:8000/v1
+      api_key: os.environ/VLLM_QWEN4_API_KEY
 
   # Germà xicotet de gpt-oss-120b, parat (2026-09-16). Descomenta i
   # `docker compose up -d vllm-reasoning-lite` per a tornar-lo a arrancar.
