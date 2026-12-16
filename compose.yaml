@@ -448,6 +448,55 @@ services:
       # arrancament: marge generós per no marcar "unhealthy" massa prompte.
       start_period: 1800s
 
+  # Cercador meta privat (SearXNG): alimenta la cerca web d'Open WebUI i el
+  # "search_tool" de LiteLLM (searxng-search, litellm/config.yaml). Com
+  # postgres, SENSE cap port publicat — només accessible des de la xarxa
+  # Docker interna (open-webui, litellm). El limiter (anti-bot, pensat per
+  # a instàncies públiques) està desactivat en searxng/settings.yml perquè
+  # no hi ha Redis ací i només hi accedixen eixos dos clients de confiança.
+  searxng:
+    image: searxng/searxng:${SEARXNG_VERSION:-2026.12.11-810901eb5}
+    platform: linux/arm64
+    container_name: dgx-searxng
+    restart: unless-stopped
+    volumes:
+      - ./searxng/settings.yml:/etc/searxng/settings.yml:ro
+    environment:
+      SEARXNG_BASE_URL: http://searxng:8080/
+      UWSGI_WORKERS: "2"
+      UWSGI_THREADS: "2"
+    networks:
+      - ai_backend
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    # L'entrypoint oficial de la imatge arranca com a root i es rebaixa a
+    # l'usuari de l'app (chown/setuid/setgid); sense estes capacitats no
+    # pot fer eixa caiguda de privilegis i no arranca.
+    cap_add:
+      - CHOWN
+      - SETGID
+      - SETUID
+      - DAC_OVERRIDE
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=256m,mode=1777
+      - /var/cache/searxng:rw,noexec,nosuid,nodev,size=128m,mode=0755
+    pids_limit: 256
+    cpus: ${SEARXNG_CPUS:-2}
+    mem_limit: ${SEARXNG_MEMORY_LIMIT:-1g}
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          python3 -c "import urllib.request;
+          urllib.request.urlopen('http://127.0.0.1:8080/search?q=test&format=json', timeout=5)"
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+
   postgres:
     image: pgvector/pgvector:${POSTGRES_IMAGE_TAG:-pg16}
     platform: linux/arm64
@@ -709,6 +758,8 @@ services:
         condition: service_healthy
       tika:
         condition: service_healthy
+      searxng:
+        condition: service_healthy
     ports:
       # La interfície es publica només en localhost. Caddy publica WEBUI_URL
       # amb HTTPS.
@@ -744,6 +795,15 @@ services:
       # Extractor de contingut amb Apache Tika
       CONTENT_EXTRACTION_ENGINE: tika
       TIKA_SERVER_URL: http://tika:9998
+
+      # Cerca web via SearXNG intern (vegeu servei "searxng" més avall).
+      # Noms de variable verificats dins del contenidor en marxa
+      # (/app/backend/open_webui/config.py, 2026-12-16): ENABLE_WEB_SEARCH i
+      # WEB_SEARCH_ENGINE, NO l'"ENABLE_RAG_WEB_SEARCH"/"RAG_WEB_SEARCH_ENGINE"
+      # d'altres guies més antigues per Internet.
+      ENABLE_WEB_SEARCH: "true"
+      WEB_SEARCH_ENGINE: searxng
+      SEARXNG_QUERY_URL: http://searxng:8080/search?q=<query>
 
       WEBUI_URL: ${WEBUI_URL:-https://spark-6169.cipfpbatoi.lan}
       WEBUI_SECRET_KEY: ${WEBUI_SECRET_KEY:?Defineix WEBUI_SECRET_KEY en el fitxer .env}

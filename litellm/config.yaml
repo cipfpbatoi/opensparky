@@ -90,3 +90,13 @@ general_settings:
 litellm_settings:
   drop_params: true
   request_timeout: 600
+
+# Eina de cerca web (SearXNG intern, servei "searxng" en compose.yaml, ús
+# NOMÉS intern — vegeu el comentari del servei). Exposa POST
+# /v1/search/searxng-search a qualsevol client amb clau virtual de LiteLLM
+# (OpenCode, scripts): vegeu README.md, secció "Clients externs".
+search_tools:
+  - search_tool_name: searxng-search
+    litellm_params:
+      search_provider: searxng
+      api_base: http://searxng:8080

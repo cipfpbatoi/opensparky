@@ -246,6 +246,36 @@ curl "http://127.0.0.1:${LITELLM_PGVECTOR_PORT:-8010}/v1/vector_stores/EL_UUID/e
 
 **Privacitat entre magatzems (comprovat 2026-09-03): només és separació lògica, no forçada.** Un magatzem propi per equip (`./scripts/litellm-register-vectorstore.sh nom-equip`) separa el contingut, però **qualsevol clau vàlida de LiteLLM pot cercar en qualsevol magatzem**: registrar-lo (`POST /vector_store/new`) només ho pot fer l'admin, i el `team_id` del magatzem sempre acaba buit — per codi, un magatzem sense `team_id` és accessible per a totes les claus, sense excepció. Per a documents que necessiten control d'accés real entre persones (per exemple, informació sensible d'alumnat), usa el sistema de Grups + Knowledge d'Open WebUI (accés per usuari autenticat), no els magatzems de vectors de LiteLLM.
 
+## Cerca web (SearXNG)
+
+Hi ha un servei `searxng` (cercador meta privat) **només per a ús intern** — cap port publicat, només accessible des de la xarxa Docker (`open-webui` i `litellm`). Dos camins d'ús:
+
+- **Open WebUI**: cerca web nativa, activable per usuari en un xat. Configurat via `ENABLE_WEB_SEARCH`, `WEB_SEARCH_ENGINE=searxng` i `SEARXNG_QUERY_URL` en `compose.yaml`.
+- **LiteLLM**: `search_tools` en `litellm/config.yaml` exposa `POST /v1/search/searxng-search` a qualsevol client amb clau virtual (OpenCode, scripts), igual que amb els vLLM — mai la clau mestra:
+
+  ```bash
+  curl http://127.0.0.1:4000/v1/search/searxng-search \
+    -H "Authorization: Bearer sk-..." -H 'Content-Type: application/json' \
+    -d '{"query": "el que vulgues cercar"}'
+  ```
+
+**⚠️ Mateix problema que Open WebUI/Ollama (vegeu més amunt): en una instància ja existent, les claus `web.search.*` poden quedar ja presents a la base de dades (encara que buides/`false`) des d'abans d'activar açò, i Open WebUI ignora llavors les variables d'entorn.** Comprovat 2026-12-16: calia forçar-ho amb SQL (una única vegada, no cada desplegament):
+
+```bash
+docker compose exec -T postgres psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" <<'EOSQL'
+UPDATE config SET value = 'true'::json WHERE key = 'web.search.enable';
+UPDATE config SET value = '"searxng"'::json WHERE key = 'web.search.engine';
+UPDATE config SET value = '"http://searxng:8080/search?q=<query>"'::json WHERE key = 'web.search.searxng_query_url';
+EOSQL
+docker compose restart open-webui
+```
+
+Un desplegament **nou** (base de dades buida) no pateix açò.
+
+**Limiter desactivat.** `searxng/settings.yml` posa `server.limiter: false` perquè este desplegament no té Redis i el limiter (anti-bot, pensat per a trànsit anònim d'una instància pública) no té sentit quan els únics clients són `open-webui` i `litellm` des de la xarxa interna. Si mai es publica `searxng` cap a fora, cal reconsiderar-ho (Redis + `limiter: true`).
+
+**Motors de cerca.** Alguns motors per defecte no arranquen sense `general.contact_url` (`wikipedia`, `wikidata`, `openstreetmap` — no és crític, en queden d'altres) i DuckDuckGo pot respondre amb CAPTCHA segons el moment (motor "no responsiu" puntual, no un error del desplegament). Verificat en directe amb Google CSE: resultats reals.
+
 ## Desplegament
 
 ### 1. Preparar `.env`

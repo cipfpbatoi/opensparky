@@ -1,0 +1,31 @@
+# Configuració de SearXNG per a este desplegament. Ús NOMÉS intern: no hi
+# ha cap port publicat ni per a Caddy ni per a l'exterior — només hi
+# accedixen open-webui i litellm des de la xarxa Docker (ai_backend).
+#
+# use_default_settings: true hereta tots els motors de cerca i la resta de
+# configuració per defecte de SearXNG; només sobreescrivim el que cal ací.
+use_default_settings: true
+
+general:
+  instance_name: "SearXNG (DGX Spark, ús intern)"
+
+server:
+  # Generat amb `openssl rand -hex 16` (2026-12-16). Si mai cal regenerar-lo,
+  # fes-ho i actualitza este fitxer — no té relació amb cap altre secret del
+  # desplegament.
+  secret_key: "d506ca087debf1b8774008330a8d7d20"
+  # Sense Redis en este desplegament. El limiter de SearXNG (anti-bot per a
+  # instàncies públiques) el necessita; com que només hi accedixen open-webui
+  # i litellm des de la xarxa interna (mai trànsit anònim d'Internet), el
+  # desactivem en lloc d'afegir Redis només per a això.
+  limiter: false
+  image_proxy: true
+
+search:
+  safe_search: 0
+  autocomplete: ""
+  # "json" és imprescindible: sense ell, open-webui i litellm reben HTML i
+  # la petició falla (403/parse error) encara que SearXNG respga bé en si.
+  formats:
+    - html
+    - json
